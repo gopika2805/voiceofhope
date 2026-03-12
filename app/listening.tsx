@@ -4,7 +4,6 @@ import { addDoc, collection } from "firebase/firestore";
 import React, { useState } from "react";
 import { Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { db } from "../config/firebase";
-import { OPENAI_API_KEY } from "../config/openai";
 
 export default function Listening() {
   const [recording, setRecording] = useState<Audio.Recording | null>(null);
@@ -80,7 +79,7 @@ export default function Listening() {
         {
           method: "POST",
           headers: {
-            Authorization: `Bearer ${OPENAI_API_KEY}`,
+            Authorization: `Bearer git commit -m "removed API key from code"`,
             "Content-Type": "multipart/form-data",
           },
           body: formData,
