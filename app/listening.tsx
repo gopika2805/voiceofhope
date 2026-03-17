@@ -1,134 +1,106 @@
-import { Audio } from "expo-av";
+import * as Location from "expo-location";
+import { router } from "expo-router";
 import * as Speech from "expo-speech";
-import { addDoc, collection } from "firebase/firestore";
-import React, { useState } from "react";
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { addDoc, collection, serverTimestamp } from "firebase/firestore";
+import React, { useEffect, useRef, useState } from "react";
+import {
+  Alert,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+
 import { db } from "../config/firebase";
+import { detectIntent } from "./intentDetection";
 
 export default function Listening() {
-  const [recording, setRecording] = useState<Audio.Recording | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [text, setText] = useState("");
 
-  // Tamil voice guidance
-  const speakGuide = () => {
-    Speech.speak("மைக் பட்டனை அழுத்தி உங்கள் தேவையை சொல்லுங்கள்", {
-      language: "ta-IN",
-    });
-  };
+  const timerRef = useRef<number | null>(null);
+  const submittedRef = useRef(false);
 
-  // Start recording
-  const startRecording = async () => {
-    try {
-      speakGuide();
+  // Tamil voice instruction when screen opens
+  useEffect(() => {
+    Speech.speak(
+      " கீழே உள்ள பெட்டியை அழுத்தி, உங்கள் கீபோர்டில் உள்ள மைக் பட்டனை அழுத்தி பேசுங்கள்.",
+      { language: "ta-IN" },
+    );
+  }, []);
 
-      await Audio.requestPermissionsAsync();
+  const submitRequest = async (spokenText: string = text) => {
+    if (!spokenText.trim() || submittedRef.current) return;
 
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: true,
-        playsInSilentModeIOS: true,
-      });
-
-      const { recording } = await Audio.Recording.createAsync(
-        Audio.RecordingOptionsPresets.HIGH_QUALITY,
-      );
-
-      setRecording(recording);
-    } catch (err) {
-      console.log("Recording error", err);
-    }
-  };
-
-  // Stop recording
-  const stopRecording = async () => {
-    if (!recording) return;
-
-    setLoading(true);
+    submittedRef.current = true;
 
     try {
-      await recording.stopAndUnloadAsync();
+      // Detect intent
+      const intent = detectIntent(spokenText);
 
-      const uri = recording.getURI();
+      // Request location permission
+      const { status } = await Location.requestForegroundPermissionsAsync();
 
-      setRecording(null);
-
-      if (uri) {
-        await sendToOpenAI(uri);
+      if (status !== "granted") {
+        Alert.alert("Location permission denied");
+        return;
       }
-    } catch (error) {
-      console.log(error);
-    }
 
-    setLoading(false);
-  };
+      // Get location
+      const location = await Location.getCurrentPositionAsync({});
 
-  // Send audio to OpenAI Whisper
-  const sendToOpenAI = async (audioUri: string) => {
-    const formData = new FormData();
-
-    formData.append("file", {
-      uri: audioUri,
-      name: "speech.m4a",
-      type: "audio/m4a",
-    } as any);
-
-    formData.append("model", "whisper-1");
-
-    try {
-      const response = await fetch(
-        "https://api.openai.com/v1/audio/transcriptions",
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer git commit -m "removed API key from code"`,
-            "Content-Type": "multipart/form-data",
-          },
-          body: formData,
-        },
-      );
-
-      const data = await response.json();
-
-      const text = data.text;
-
-      console.log("User speech:", text);
-
-      await saveRequest(text);
-    } catch (error) {
-      console.log("OpenAI error:", error);
-    }
-  };
-
-  // Save request to Firebase
-  const saveRequest = async (text: string) => {
-    try {
+      // Save request in Firebase
       await addDoc(collection(db, "requests"), {
-        request: text,
+        message: spokenText,
+        intent: intent,
+        location: {
+          latitude: location.coords.latitude,
+          longitude: location.coords.longitude,
+        },
         status: "pending",
-        createdAt: new Date(),
+        createdAt: serverTimestamp(),
       });
 
-      Alert.alert("Success", "Your request has been sent.");
+      // Go to success screen
+      router.push("/success");
     } catch (error) {
-      console.log("Firebase error", error);
+      console.log("Firebase error:", error);
+      Alert.alert("Error saving request");
     }
+  };
+
+  const handleTextChange = (value: string) => {
+    setText(value);
+
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+    }
+
+    timerRef.current = setTimeout(() => {
+      submitRequest(value);
+    }, 2000); // auto submit after 2 seconds
   };
 
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Voice Request</Text>
 
-      <Text style={styles.subtitle}>
-        Press the microphone and speak your need
+      <Text style={styles.guide}>
+        🎤 Speak your request. It will be sent automatically.
       </Text>
 
-      <TouchableOpacity
-        style={styles.micButton}
-        onPress={recording ? stopRecording : startRecording}
-      >
-        <Text style={styles.micText}>🎤</Text>
-      </TouchableOpacity>
+      <TextInput
+        style={styles.input}
+        multiline
+        placeholder="Speak using keyboard microphone"
+        value={text}
+        onChangeText={handleTextChange}
+      />
 
-      {loading && <Text style={{ marginTop: 20 }}>Processing...</Text>}
+      {/* Optional submit button */}
+      <TouchableOpacity style={styles.button} onPress={() => submitRequest()}>
+        <Text style={styles.buttonText}>Submit</Text>
+      </TouchableOpacity>
     </View>
   );
 }
@@ -137,34 +109,45 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     justifyContent: "center",
-    alignItems: "center",
     padding: 20,
+    backgroundColor: "#ffffff",
   },
 
   title: {
-    fontSize: 26,
-    fontWeight: "bold",
-    marginBottom: 10,
-  },
-
-  subtitle: {
-    fontSize: 16,
-    color: "gray",
-    marginBottom: 40,
+    fontSize: 28,
     textAlign: "center",
+    marginBottom: 10,
+    fontWeight: "bold",
   },
 
-  micButton: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: "#2ecc71",
-    justifyContent: "center",
+  guide: {
+    textAlign: "center",
+    fontSize: 16,
+    marginBottom: 20,
+    color: "#555",
+  },
+
+  input: {
+    borderWidth: 1,
+    borderColor: "#ccc",
+    borderRadius: 12,
+    padding: 15,
+    minHeight: 120,
+    fontSize: 16,
+    backgroundColor: "#f9f9f9",
+  },
+
+  button: {
+    marginTop: 20,
+    backgroundColor: "#4CAF50",
+    padding: 15,
+    borderRadius: 12,
     alignItems: "center",
-    elevation: 5,
   },
 
-  micText: {
-    fontSize: 40,
+  buttonText: {
+    color: "white",
+    fontSize: 18,
+    fontWeight: "bold",
   },
 });

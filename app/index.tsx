@@ -9,7 +9,7 @@ export default function Splash() {
 
     setTimeout(() => {
       router.replace("/welcome");
-    }, 3000);
+    }, 5000);
   }, []);
 
   return (

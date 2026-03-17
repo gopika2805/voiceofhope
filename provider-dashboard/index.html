@@ -1,0 +1,87 @@
+<!doctype html>
+<html>
+  <head>
+    <title>Service Provider Dashboard</title>
+    <style>
+      body {
+        font-family: Arial;
+        padding: 20px;
+      }
+
+      .card {
+        background: #f2f2f2;
+        padding: 15px;
+        border-radius: 10px;
+        margin-bottom: 10px;
+      }
+
+      button {
+        padding: 8px 15px;
+        background: #2f80ed;
+        color: white;
+        border: none;
+        border-radius: 5px;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+
+  <body>
+    <h2>Service Provider Dashboard</h2>
+
+    <div id="requests"></div>
+
+    <script type="module">
+      import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+      import {
+        getFirestore,
+        collection,
+        onSnapshot,
+        doc,
+        updateDoc,
+      } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+      const firebaseConfig = {
+        apiKey: "AIzaSyB7iqSM4Um36wpgokXd1V6tIaTgTQ_Ak-4",
+        authDomain: "voice-of-hope-e2efb.firebaseapp.com",
+        projectId: "voice-of-hope-e2efb",
+        storageBucket: "voice-of-hope-e2efb.firebasestorage.app",
+        messagingSenderId: "531146345774",
+        appId: "1:531146345774:web:b22f59e51a1b2dd593bebf",
+      };
+
+      const app = initializeApp(firebaseConfig);
+      const db = getFirestore(app);
+
+      const container = document.getElementById("requests");
+
+      onSnapshot(collection(db, "requests"), (snapshot) => {
+        container.innerHTML = "";
+
+        snapshot.forEach((docItem) => {
+          const data = docItem.data();
+
+          const div = document.createElement("div");
+          div.className = "card";
+
+          div.innerHTML = `
+      <p><b>Message:</b> ${data.message}</p>
+      <p><b>Intent:</b> ${data.intent}</p>
+      <p><b>Status:</b> ${data.status}</p>
+      <button onclick="acceptRequest('${docItem.id}')">Accept</button>
+    `;
+
+          container.appendChild(div);
+        });
+      });
+
+      window.acceptRequest = async (id) => {
+        const ref = doc(db, "requests", id);
+
+        await updateDoc(ref, {
+          status: "accepted",
+        });
+      };
+    </script>
+  </body>
+</html>
